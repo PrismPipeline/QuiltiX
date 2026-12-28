@@ -2,6 +2,7 @@ import os
 import re
 import logging
 import copy
+from collections import defaultdict, deque
 from contextlib import contextmanager
 
 import NodeGraphQt
@@ -746,9 +747,25 @@ class QxNodeGraph(NodeGraphQt.NodeGraph):
     def validate_mtlx_doc(self, doc=None):
         doc = doc or self.get_current_mx_graph_doc()
         doc = doc.copy()
+        graph_elements = doc.getChildren()
         doc.importLibrary(self.mx_library_doc)
-        result = doc.validate()
-        return result
+        valid, message = doc.validate()
+        if valid:
+            return valid, message
+
+        input_paths = defaultdict(deque)
+        for root in graph_elements:
+            for element in root.traverseTree():
+                if isinstance(element, mx.Input):
+                    _, input_message = element.validate()
+                    for line in input_message.splitlines():
+                        input_paths[line].append(element.getNamePath())
+
+        lines = []
+        for line in message.splitlines(keepends=True):
+            paths = input_paths.get(line.rstrip("\r\n"))
+            lines.append(f"{paths.popleft()}: {line}" if paths else line)
+        return valid, "".join(lines)
 
     def patch_relative_file_path_inputs(self, mx_node, base_dir):
         filename_inputs = [

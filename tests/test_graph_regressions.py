@@ -85,3 +85,38 @@ def test_zero_and_empty_string_materialx_values_are_preserved(qtbot):
     graph.set_mx_input_value(text, "")
     assert number.getValue() == 0.0
     assert text.hasValueString() and text.getValueString() == ""
+
+
+@pytest.mark.parametrize("definition_in_library", [False, True])
+def test_validation_identifies_each_input_and_keeps_other_diagnostics(qtbot, definition_in_library):
+    graph = QxNodeGraph()
+    doc = mx.createDocument()
+    definitions = graph.mx_library_doc if definition_in_library else doc
+    definition = definitions.addNodeDef("ND_test", "material", "testmaterial")
+    definition.addInput("surfaceshader", "surfaceshader")
+    group = doc.addNodeGraph("group")
+    for parent, name in ((doc, "MatA"), (group, "MatB")):
+        node = parent.addNode("testmaterial", name, "material")
+        node.addInput("surfaceshader", "surfaceshader")
+    other_problem = doc.addNode("test", "other_problem", "float")
+    other_problem.removeAttribute("type")
+
+    original_doc = doc.copy()
+    original_doc.importLibrary(graph.mx_library_doc)
+    original = original_doc.validate()
+    valid, message = graph.validate_mtlx_doc(doc)
+
+    assert not valid
+    assert "MatA/surfaceshader: Node input binds no value or connection" in message
+    assert "group/MatB/surfaceshader: Node input binds no value or connection" in message
+    assert message.count("Node input binds no value or connection") == 2
+    assert "Node element is missing a type:" in message
+    for line in original[1].splitlines():
+        if "Node input binds no value or connection" not in line:
+            assert line in message
+
+
+def test_valid_materialx_document_validation_is_unchanged(qtbot):
+    graph = QxNodeGraph()
+    doc = mx.createDocument()
+    assert graph.validate_mtlx_doc(doc) == doc.validate()
