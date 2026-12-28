@@ -35,6 +35,9 @@ dependencies = [
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+QuiltiX = ["style.qss", "hotkeys/*.json", "resources/**/*"]
+
 [project.optional-dependencies]
 dev = [
     "black",

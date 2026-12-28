@@ -139,6 +139,11 @@ Captured images are written to pytest's temporary directories.
 Expected-failure tests document that some MaterialX metadata and filename color spaces
 are not currently preserved when loading and saving a graph.
 
+The packaging regression test builds a wheel from a source copy without Git
+metadata and verifies that hotkeys, styles, and resources are included. Run it
+without OpenUSD using `python -m unittest discover -s tests -p test_packaging.py`.
+It uses pip's isolated build environment and may download build dependencies.
+
 ## QuiltiX Plugins
 
 QuiltiX supports adding Plugins via the environment variable `QUILTIX_PLUGIN_PATHS`. We are using [pluggy](https://pluggy.readthedocs.io/en/stable/) in the backend to load them.
