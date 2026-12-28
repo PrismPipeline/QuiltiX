@@ -434,14 +434,16 @@ class QxNodeGraph(NodeGraphQt.NodeGraph):
         if node.get_property(prop_name) != prop_value:
             node.set_property(prop_name, prop_value)
 
-    def _deserialize_context_menu(self, menu, menu_data):
+    def _deserialize_context_menu(self, menu, menu_data, anchor_path=None):
         if isinstance(menu_data, list):
             for obj in menu_data:
                 if obj.get("type") == "menu":
                     for item in obj.get("items", []):
                         item["file"] = os.path.dirname(__file__) + "/hotkeys/hotkey_functions.py"
 
-        super(QxNodeGraph, self)._deserialize_context_menu(menu, menu_data)
+        # NodeGraphQt resolves the anchor with Path, which does not accept None.
+        anchor_path = os.curdir if anchor_path is None else anchor_path
+        super()._deserialize_context_menu(menu, menu_data, anchor_path)
 
     def get_mx_node_def(self, type_name, def_name):
         if type_name not in self._node_factory._NodeFactory__nodes:
@@ -520,7 +522,7 @@ class QxNodeGraph(NodeGraphQt.NodeGraph):
             elif mx_def.getNodeGroup() == "material":
                 mx_node = mx_parent.addMaterialNode(node_data["name"])
             elif mx_def.getActiveOutputs():
-                if ng_abstraction and mx_def.getActiveOutputs()[0].getType() != "surfaceshader":
+                if ng_abstraction and mx_def.getActiveOutputs()[0].getType() not in ("material", "surfaceshader"):
                     mx_node = main_mx_node_graph.addNode(
                         mx_def.getNodeString(),
                         node_data["name"],
@@ -673,6 +675,9 @@ class QxNodeGraph(NodeGraphQt.NodeGraph):
         return mx_parent
 
     def set_mx_input_value(self, mx_input, val):
+        if val is None:
+            return
+
         # Convert vector like types
         mx_input_type = mx_input.getType()
         if mx_input_type == "vector2":

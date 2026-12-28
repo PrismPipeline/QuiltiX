@@ -22,6 +22,11 @@ class QxPropColorPickerRGBFloat(custom_widget_color_picker.PropColorPickerRGB):
     Float Color picker widget for a node property.
     """
 
+    def __init__(self, parent=None, realtime_update=False):
+        super().__init__(parent, realtime_update)
+        self._vector.set_data_type(float)
+        self._vector.set_steps([0.001, 0.01, 0.1, 1])
+
     def _on_select_color(self):
         if self._realtime_update:
             current_color = QColor(*[c*255 for c in self.get_value()])
@@ -56,6 +61,11 @@ class QxPropColorPickerRGBAFloat(custom_widget_color_picker.PropColorPickerRGBA)
     """
     Float Color picker widget for a node property.
     """
+
+    def __init__(self, parent=None, realtime_update=False):
+        super().__init__(parent, realtime_update)
+        self._vector.set_data_type(float)
+        self._vector.set_steps([0.001, 0.01, 0.1, 1])
 
     def _on_select_color(self):
         if self._realtime_update:

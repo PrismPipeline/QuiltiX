@@ -39,7 +39,7 @@ QuiltiX is a graphical node editor to edit, and author [MaterialX](https://mater
 - [License](#license)
 
 ## Requirements
-QuiltiX requires Python 3.11+ as well as compiled versions of USD and MaterialX.
+QuiltiX requires Python 3.13+, PySide6 6.8.x, and compiled versions of USD and MaterialX.
 
 ## Installation
 ### From PyPi
@@ -67,13 +67,13 @@ git clone https://github.com/PrismPipeline/QuiltiX.git
 cd QuiltiX
 ```
 
-2) Install the dependencies
+2) Install QuiltiX using Python 3.13 or newer
 
-This will install the base python dependencies, excluding any development dependencies, MaterialX & USD
+```shell
+python -m pip install .
+```
 
-```
-pip install . 
-```
+This installs the base dependencies, including MaterialX. Install USD separately.
 
 <details>
   <summary>Additional install options</summary>
@@ -81,7 +81,7 @@ pip install .
 If you want want to contribute it is recommended to install QuiltiX in [development/editable mode](https://setuptools.pypa.io/en/latest/userguide/development_mode.html).  
 It is also recommended to also install QuiltiX's dev dependencies.
 ```
-pip install -e .[dev]
+python -m pip install -e ".[dev]"
 ```
 
 For more information see [pyproject.toml](pyproject.toml)

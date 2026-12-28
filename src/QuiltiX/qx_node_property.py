@@ -24,7 +24,7 @@ from QuiltiX.qx_node_property_widgets import QxPropColorPickerRGBAFloat, QxPropC
 logger = logging.getLogger(__name__)
 
 
-class NodePropWidget(node_property_widgets.NodePropWidget):
+class NodePropEditorWidget(node_property_widgets.NodePropEditorWidget):
     """
     Node properties widget for display a Node object.
 
@@ -38,7 +38,7 @@ class NodePropWidget(node_property_widgets.NodePropWidget):
     property_closed = Signal(str)
 
     def __init__(self, parent=None, node=None):
-        super(node_property_widgets.NodePropWidget, self).__init__(parent)
+        super(node_property_widgets.NodePropEditorWidget, self).__init__(parent)
         self.__node_id = node.id
         self.__tab_windows = {}
         self.__tab = QTabWidget()
@@ -54,6 +54,7 @@ class NodePropWidget(node_property_widgets.NodePropWidget):
         # custom end
 
         self.name_wgt = PropLineEdit()
+        self.name_wgt.set_name('name')
         self.name_wgt.setToolTip('name')
         self.name_wgt.set_value(node.name())
         self.name_wgt.value_changed.connect(self._on_property_changed)
@@ -144,6 +145,7 @@ class NodePropWidget(node_property_widgets.NodePropWidget):
                     continue
 
                 widget = widget_factory.get_widget(wid_type)
+                widget.set_name(prop_name)
                 if prop_name in common_props.keys():
                     if 'items' in common_props[prop_name].keys():
                         widget.set_items(common_props[prop_name]['items'])
@@ -330,8 +332,8 @@ class PropertiesBinWidget(node_property_widgets.PropertiesBinWidget):
             self._prop_list.removeRow(itm_find[0].row())
 
         self._prop_list.insertRow(0)
-        # custom start - use custom qx_node_property.NodePropWidget
-        prop_widget = NodePropWidget(node=node)
+        # custom start - use custom qx_node_property.NodePropEditorWidget
+        prop_widget = NodePropEditorWidget(node=node)
         # custom end
         prop_widget.property_changed.connect(self.__on_property_widget_changed)
         prop_widget.property_closed.connect(self.__on_prop_close)

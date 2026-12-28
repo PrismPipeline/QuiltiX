@@ -4,8 +4,6 @@ from contextlib import contextmanager
 
 from qtpy.QtWidgets import QApplication  # type: ignore
 
-from QuiltiX import quiltix
-
 
 @contextmanager
 def quiltix_instance(load_shaderball=True, load_default_graph=False):
@@ -19,6 +17,7 @@ def quiltix_instance(load_shaderball=True, load_default_graph=False):
     Yields:
         QuiltiXWindow: Instance of the QuiltiXWindow class.
     """
+    from QuiltiX import quiltix
 
     if QApplication.instance() is None:
         app = QApplication(sys.argv)

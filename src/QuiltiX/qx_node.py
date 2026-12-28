@@ -179,6 +179,7 @@ class QxNode(QxNodeBase):
         elif mx_type == "boolean":
             widget_type = NodePropWidgetEnum.QCHECK_BOX.value
         elif mx_type in [
+            "material",
             "surfaceshader",
             "displacementshader",
             "volumeshader",
