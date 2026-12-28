@@ -97,6 +97,7 @@ python -m QuiltiX
 
 Or if you installed QuiltiX via zip you can execute the `QuiltiX.bat` after extracting.
 
+
 ### Running QuiltiX using hython
 
 QuiltiX can be run from `hython`, which is Houdini's python executable. This way you can use Houdini's built USD and MaterialX and don't have to worry about providing your own.  
@@ -123,26 +124,6 @@ set PYTHONPATH=%PYTHONPATH%;%VIRTUAL_ENV%/Lib/site-packages;./src
 > Note that currently both the Storm as well as HoudiniGL render delegates do not seem to work in QuiltiX when being launched from hython.
 </details>
 
-## Testing
-
-Install the test and sample-plugin dependencies with `python -m pip install -e ".[all]"`.
-Install OpenUSD separately for the same Python interpreter, including `pxr.Usdviewq`, and
-configure its Python and shared-library paths as for running QuiltiX. Then run:
-
-```shell
-python -m pytest
-```
-
-The suite includes full-window and Hydra viewport image tests. They require a working
-display and OpenGL-capable renderer; the Qt offscreen platform may not support them.
-Captured images are written to pytest's temporary directories.
-Expected-failure tests document that some MaterialX metadata and filename color spaces
-are not currently preserved when loading and saving a graph.
-
-The packaging regression test builds a wheel from a source copy without Git
-metadata and verifies that hotkeys, styles, and resources are included. Run it
-without OpenUSD using `python -m unittest discover -s tests -p test_packaging.py`.
-It uses pip's isolated build environment and may download build dependencies.
 
 ## QuiltiX Plugins
 

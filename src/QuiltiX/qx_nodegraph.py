@@ -58,6 +58,8 @@ class QxNodeGraph(NodeGraphQt.NodeGraph):
         # Initialize mx containers
         # The library document holds all the node definitions loaded and available for the nodegraph
         self.mx_library_doc = mx.createDocument()
+        self.mx_documentation: str | None = None
+        self.mx_colorspace: str | None = None
         # The mx definitions available for the nodegraphself._realtime_update
         self.mx_defs = None
         # Keeping track what node graph we are currently in
@@ -395,6 +397,7 @@ class QxNodeGraph(NodeGraphQt.NodeGraph):
 
             qx_node.graph.node.model._custom_prop[property_value] = qx_node.graph.node.model._custom_prop[prev_name]
             del qx_node.graph.node.model._custom_prop[prev_name]
+
             qx_node.graph.node.model._graph_model._NodeGraphModel__common_node_props[qx_node.graph.node.model.type_][property_value] = qx_node.graph.node.model._graph_model._NodeGraphModel__common_node_props[qx_node.graph.node.model.type_][prev_name]
             del qx_node.graph.node.model._graph_model._NodeGraphModel__common_node_props[qx_node.graph.node.model.type_][prev_name]
 
@@ -468,6 +471,10 @@ class QxNodeGraph(NodeGraphQt.NodeGraph):
     def get_mx_doc_from_serialized_data(self, serialized_data, mx_parent=None, parent_id=None, parent_graph_data=None, qx_node_ids_to_mx_nodes=None):
         if not mx_parent:
             mx_parent = mx.createDocument()
+            if self.mx_documentation is not None:
+                mx_parent.setAttribute("doc", self.mx_documentation)
+            if self.mx_colorspace is not None:
+                mx_parent.setAttribute("colorspace", self.mx_colorspace)
 
         ng_abstraction = self.get_root_graph().widget.parent().act_ng_abstraction.isChecked()
         if parent_graph_data:
@@ -544,6 +551,10 @@ class QxNodeGraph(NodeGraphQt.NodeGraph):
 
             mx_node.setAttribute("xpos", str(node_data["pos"][0] * constants.NODEGRAPH_NODE_POSITION_SERIALIZATION_SCALE))
             mx_node.setAttribute("ypos", str(node_data["pos"][1] * constants.NODEGRAPH_NODE_POSITION_SERIALIZATION_SCALE))
+            for attribute, node_property, _ in qx_node_module.MX_METADATA_PROPERTIES:
+                value = node_data.get("custom", {}).get(node_property)
+                if value is not None:
+                    mx_node.setAttribute(attribute, value)
 
             for input_data in node_data.get("input_ports", {}):
                 val = node_data.get("custom", {}).get(input_data["name"], node_data.get("custom", {}).get(input_data["name"] + "0"))
@@ -589,6 +600,10 @@ class QxNodeGraph(NodeGraphQt.NodeGraph):
                     mx_input = mx_node.addInput(input_data["name"], mx_input_type)
                     if not hasGeomProp:
                         self.set_mx_input_value(mx_input, val)
+                    for attribute, _, input_property in qx_node_module.MX_METADATA_PROPERTIES:
+                        values = node_data.get("custom", {}).get(input_property, {})
+                        if input_data["name"] in values:
+                            mx_input.setAttribute(attribute, values[input_data["name"]])
 
             for output_data in node_data.get("output_ports", {}):
                 if node_data["type_"] == "Other.QxGroupNode":
@@ -697,7 +712,6 @@ class QxNodeGraph(NodeGraphQt.NodeGraph):
         if val != "" or mx_input_type in ["string", "filename"]:
             if mx_input_type == "filename":
                 mx_input.setValueString(val)
-                mx_input.setAttribute("colorspace", "srgb_texture")
             else:
                 mx_input.setValue(val, mx_input_type)
 
@@ -817,6 +831,8 @@ class QxNodeGraph(NodeGraphQt.NodeGraph):
     def load_graph_from_mx_doc(self, doc):
         with self.get_root_graph().block_save():
             self.clear_session()
+            self.mx_documentation = doc.getAttribute("doc") if doc.hasAttribute("doc") else None
+            self.mx_colorspace = doc.getAttribute("colorspace") if doc.hasAttribute("colorspace") else None
 
             had_pos = False
             qx_node_to_mx_node = {}
@@ -1005,6 +1021,7 @@ class QxNodeGraph(NodeGraphQt.NodeGraph):
             push_undo=push_undo
         )
         qx_node.create_property("nodedef", mx_node.getNodeDef())
+        qx_node_module.QxNodeBase.store_mx_metadata(qx_node, mx_node)
         if create_ports:
             for output in mx_node.getOutputs():
                 color = qx_node_module.QxNodeBase._random_color_from_string(str(output.getType()))

@@ -28,6 +28,11 @@ MULTI_TYPE_PROPERTY_NAMES = [
     "default2",
 ]
 
+MX_METADATA_PROPERTIES = (
+    ("doc", "_mx_doc", "_mx_input_docs"),
+    ("colorspace", "_mx_colorspace", "_mx_input_colorspaces"),
+)
+
 
 class QxNodeBase(BaseNode):
     def __init__(self, qgraphics_item=None, node_graph=None):
@@ -49,6 +54,20 @@ class QxNodeBase(BaseNode):
 
     def _extend_view_node(self):
         self._view.basenode = self
+
+    def store_mx_metadata(self, mx_element):
+        for attribute, node_property, input_property in MX_METADATA_PROPERTIES:
+            self.model.set_property(
+                node_property, mx_element.getAttribute(attribute) if mx_element.hasAttribute(attribute) else None
+            )
+            self.model.set_property(
+                input_property,
+                {
+                    mx_input.getName(): mx_input.getAttribute(attribute)
+                    for mx_input in mx_element.getInputs()
+                    if mx_input.hasAttribute(attribute)
+                },
+            )
 
     @staticmethod
     def _random_color_from_string(string_seed):
@@ -127,6 +146,7 @@ class QxNode(QxNodeBase):
         self.change_type(mx_def_type)
         self.complete_outputs_for_multioutputs(mx_node)
         self.set_properties_from_mx_node(mx_node)
+        self.store_mx_metadata(mx_node)
 
     def add_type_property(self, current_type_name=None):
         """Add a type property for nodes that have more than one MaterialX Definition."""
@@ -210,6 +230,11 @@ class QxNode(QxNodeBase):
         return widget_type
 
     def initialize_type(self):
+        # Hidden properties survive duplication and collapsed nodegraph sessions.
+        for _, node_property, input_property in MX_METADATA_PROPERTIES:
+            self.create_property(node_property, None)
+            self.create_property(input_property, {})
+
         # TODO: overhaul type conversion
         for mx_input in self.current_mx_def.getActiveInputs():
             color = self._random_color_from_string(mx_input.getType())
@@ -360,10 +385,19 @@ class QxNode(QxNodeBase):
     def _restore_values(self, original_values, original_mx_def):
         original_types = { i.getName(): i.getType() for i in original_mx_def.getInputs() }
         new_types = { i.getName(): i.getType() for i in self.current_mx_def.getInputs() }
+        metadata_properties = {
+            name
+            for _, node_property, input_property in MX_METADATA_PROPERTIES
+            for name in (node_property, input_property)
+        }
 
         for property_name, value in original_values.items():
             # Skip if the property name describes the node type
             if property_name == "type":
+                continue
+
+            if property_name in metadata_properties:
+                self.model.set_property(property_name, value)
                 continue
 
             # Skip if the property doesn't exist on the node's custom properties anymore
@@ -535,6 +569,9 @@ class QxGroupNode(QxGroupNodeBase):
         self.set_color(50, 8, 25)
         self.possible_mx_defs = {}
         self.set_port_deletion_allowed(True)
+        for _, node_property, input_property in MX_METADATA_PROPERTIES:
+            self.create_property(node_property, None)
+            self.create_property(input_property, {})
 
     def expand(self):
         sub_graph = super(QxGroupNode, self).expand()

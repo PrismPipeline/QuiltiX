@@ -8,8 +8,7 @@ from NodeGraphQt.custom_widgets.properties_bin import (
 )
 from NodeGraphQt.custom_widgets.properties_bin.node_property_factory import NodePropertyWidgetFactory
 from NodeGraphQt.custom_widgets.properties_bin.prop_widgets_base import PropLineEdit
-from qtpy.QtCore import QSize, Qt, Signal, QEvent  # type: ignore
-from qtpy.QtGui import QMouseEvent  # type: ignore
+from qtpy.QtCore import QSize, Qt, Signal  # type: ignore
 from qtpy.QtWidgets import (  # type: ignore
     QHBoxLayout,
     QLabel,
@@ -158,10 +157,6 @@ class NodePropEditorWidget(node_property_widgets.NodePropEditorWidget):
                             widget._spinbox.setMaximum(constants.MAXIMUM_FLOAT)
                             widget._slider.setMaximum(10)
 
-                if hasattr(widget, "_slider"):
-                    widget._slider.origMousePressEvent = widget._slider.mousePressEvent
-                    widget._slider.mousePressEvent = lambda e, w=widget: self.slider_drag_patch(w, e)
-
                 # try:
                 if type(value) == str and ", " in value:
                     value = (v.strip() for v in value.split(","))
@@ -231,16 +226,6 @@ class NodePropEditorWidget(node_property_widgets.NodePropEditorWidget):
     def update_widget_availability(self, node):
         # TODO when current node gets new input, refresh if if widgets should be disabled or not
         pass
-
-    def slider_drag_patch(self, widget, event):
-        custEvent = QMouseEvent(
-            QEvent.MouseButtonPress,
-            event.pos(),
-            Qt.MidButton,
-            Qt.MidButton,
-            Qt.NoModifier,
-        )
-        widget._slider.origMousePressEvent(custEvent)
 
     def add_tab(self, name):
         """

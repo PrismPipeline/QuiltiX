@@ -48,6 +48,7 @@ from qtpy.QtWidgets import (  # type: ignore
 
 from QuiltiX import mx_node, qx_node, usd_render_settings, usd_stage, usd_stage_tree, usd_stage_view
 from QuiltiX.constants import ROOT
+from QuiltiX.qx_examples import LoadExampleDialog
 from QuiltiX.qx_node_property import PropertiesBinWidget
 from QuiltiX.qx_nodegraph import QxNodeGraph
 
@@ -61,6 +62,7 @@ class QuiltiXWindow(QMainWindow):
         self.mx_selection_path = ""
         self.geometry_selection_path = ""
         self.hdri_selection_path = ""
+        self._example_downloads = []
         self.viewer_enabled = True
 
         plugin_manager.hook.before_ui_init(editor=self)
@@ -219,6 +221,7 @@ class QuiltiXWindow(QMainWindow):
         if self.viewer_enabled:
             self.stage_ctrl.signal_stage_changed.connect(self.stage_view_widget.set_stage)
             self.stage_ctrl.signal_stage_updated.connect(self.stage_view_widget.view.updateGL)
+            self.stage_tree_widget.visibility_changed.connect(self.stage_view_widget.view.updateGL)
 
         self.stage_ctrl.signal_stage_changed.connect(self.stage_tree_widget.set_stage)
         self.stage_ctrl.signal_stage_updated.connect(self.stage_tree_widget.refresh_tree)
@@ -324,6 +327,10 @@ class QuiltiXWindow(QMainWindow):
         load_mx_file = QAction("Load MaterialX Data...", self)
         load_mx_file.triggered.connect(self.load_mx_data_triggered)
         self.file_menu.addAction(load_mx_file)
+
+        load_example = QAction("Load Example...", self)
+        load_example.triggered.connect(self.load_example_triggered)
+        self.file_menu.addAction(load_example)
 
         save_mx_file = QAction("Save MaterialX...", self)
         save_mx_file.triggered.connect(self.save_mx_file_triggered)
@@ -470,18 +477,6 @@ class QuiltiXWindow(QMainWindow):
         issues_action.triggered.connect(lambda: webbrowser.open(issues_url))
         help_menu.addAction(issues_action)
 
-        versions_to_be_displayed = [
-            f"USD version:       v{'.'.join([str(i) for i in Usd.GetVersion()])}",
-            f"MaterialX version: v{mx.getVersionString()}",
-        ]
-        versions_submenu = QMenu("Loaded Versions", self)
-        for version in versions_to_be_displayed:
-            version_action = QAction(version, self)
-            version_action.setEnabled(False)
-            versions_submenu.addAction(version_action)
-
-        help_menu.addMenu(versions_submenu)
-
         about_action = QAction("About QuiltiX", self)
         about_action.triggered.connect(self.show_about_triggered)
         help_menu.addAction(about_action)
@@ -543,6 +538,23 @@ class QuiltiXWindow(QMainWindow):
 
         self.mx_selection_path = path
         self.qx_node_graph.load_graph_from_mx_file(path)
+
+    def load_example_triggered(self):
+        dialog = LoadExampleDialog(self)
+        if dialog.exec_() != QDialog.DialogCode.Accepted:
+            dialog.deleteLater()
+            return
+
+        self._example_downloads.append(dialog.download_directory)
+        path = dialog.example_path
+        dialog.deleteLater()
+        try:
+            self.qx_node_graph.load_graph_from_mx_file(path)
+        except (mx.Exception, RuntimeError, ValueError) as error:
+            logger.exception("Could not open MaterialX example %s", path)
+            QMessageBox.critical(self, "Load Example", f"Could not open the downloaded example:\n{error}")
+            return
+        self.mx_selection_path = path
 
     def load_mx_data_triggered(self):
         dlg = QDialog()
@@ -674,9 +686,11 @@ class QuiltiXWindow(QMainWindow):
         message_box = QtWidgets.QMessageBox()
 
         message_box_texts = [
-            f"<p>Version: {self._version}<p><p>&nbsp;</p>",
+            f"<p>Version: {self._version}</p>",
+            f"<p>USD version: v{'.'.join([str(i) for i in Usd.GetVersion()])}</p>",
+            f"<p>MaterialX version: v{mx.getVersionString()}</p><p>&nbsp;</p>",
             "<p><a href='https://github.com/PrismPipeline/QuiltiX' style='color:#ffffff;'>Homepage...</a></p>",
-            "<p><a href='https://github.com/prismpipeline/QuiltiX/LICENSE' style='color:#ffffff;'>License...</a></p>",
+            "<p><a href='https://github.com/PrismPipeline/QuiltiX/blob/main/LICENSE' style='color:#ffffff;'>License...</a></p>",
             "<p>© Manuel Köster and Richard Frangenberg</p>"
         ]
         message_box_text = "".join(message_box_texts)
@@ -752,8 +766,7 @@ class QuiltiXWindow(QMainWindow):
         webbrowser.open(url)
 
     def open_mx_spec_triggered(self):
-        mx_major_minor_version = '.'.join([str(i) for i in mx.getVersionIntegers()[:2]])
-        url = f"https://www.materialx.org/assets/MaterialX.v{mx_major_minor_version}.Spec.pdf"
+        url = f"https://github.com/AcademySoftwareFoundation/MaterialX/blob/main/documents/Specification"
         webbrowser.open(url)
 
     def register_qx_nodes(self):

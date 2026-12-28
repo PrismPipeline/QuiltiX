@@ -56,6 +56,8 @@ class PrimItemWidget(QtWidgets.QTreeWidgetItem):
 
 
 class UsdStageTreeWidget(QtWidgets.QTreeWidget):
+    visibility_changed = QtCore.Signal()
+
     def __init__(self, stage=None, parent=None):
         super(UsdStageTreeWidget, self).__init__(parent=parent)
         # TODO: cleanup settings
@@ -91,6 +93,7 @@ class UsdStageTreeWidget(QtWidgets.QTreeWidget):
         #     return
 
         self.clear()
+        self._prim_to_item_map.clear()
         if not self.stage:
             return
 
@@ -109,9 +112,11 @@ class UsdStageTreeWidget(QtWidgets.QTreeWidget):
         created_item = self.create_item_from_prim(prim)
         parent_item.addChild(created_item)
 
-        # FIXME: this will probably not work in all cases
         if bool(UsdGeom.Imageable(prim).GetVisibilityAttr()):
             vis_button = PrimVisButton(prim)
+            vis_button.set_visibility(
+                UsdGeom.Imageable(prim).ComputeVisibility() != UsdGeom.Tokens.invisible
+            )
             vis_button.clicked.connect(lambda: self.toggle_hierarchy_visibility(created_item))
             self.setItemWidget(created_item, 1, vis_button)
 
@@ -125,17 +130,23 @@ class UsdStageTreeWidget(QtWidgets.QTreeWidget):
         return prim.GetFilteredChildren(Usd.PrimIsActive)
 
     def toggle_hierarchy_visibility(self, item, set_visibility_to=None):
-        item_vis_button = self.itemWidget(item, 1)
+        imageable = UsdGeom.Imageable(item.prim)
         if set_visibility_to is None:
-            set_visibility_to = item_vis_button.toggle_visibility()
+            set_visibility_to = imageable.ComputeVisibility() == UsdGeom.Tokens.invisible
+
+        if set_visibility_to:
+            imageable.MakeVisible()
         else:
-            item_vis_button.set_visibility(set_visibility_to)
+            imageable.MakeInvisible()
 
-        # TODO: hide stage prims
+        for prim, prim_item in self._prim_to_item_map.items():
+            vis_button = self.itemWidget(prim_item, 1)
+            if vis_button is not None:
+                vis_button.set_visibility(
+                    UsdGeom.Imageable(prim).ComputeVisibility() != UsdGeom.Tokens.invisible
+                )
 
-        for i in range(item.childCount()):
-            child_item = item.child(i)
-            self.toggle_hierarchy_visibility(child_item, set_visibility_to)
+        self.visibility_changed.emit()
 
     def get_selected_prims(self):
         items = self.selectedItems()

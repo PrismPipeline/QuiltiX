@@ -4,6 +4,8 @@ import MaterialX as mx
 import pytest
 from qtpy import QtWidgets
 
+from QuiltiX.qx_node_property import NodePropEditorWidget
+
 
 def read_document(path):
     doc = mx.createDocument()
@@ -108,10 +110,17 @@ def test_nodegraph_interface_and_texture_roundtrip(
     graph = quiltix_instance.qx_node_graph
     quiltix_instance.act_ng_abstraction.setChecked(ng_abstraction)
     doc = mx.createDocument()
+    doc.setColorSpace("lin_rec709")
     group = doc.addNodeGraph("Textures")
+    group.setAttribute("doc", "Texture nodegraph")
+    group.setColorSpace("acescg")
     group.addInput("texture_file", "filename").setValueString("textures/tile.png")
+    group.getInput("texture_file").setAttribute("doc", "Texture filename interface")
+    group.getInput("texture_file").setColorSpace("srgb_texture")
     image = group.addNode("image", "Texture", "color3")
+    image.setAttribute("doc", "Texture node")
     image.addInput("file", "filename").setInterfaceName("texture_file")
+    image.getInput("file").setAttribute("doc", "Texture filename input")
     output = group.addOutput("color", "color3")
     output.setConnectedNode(image)
     group.addOutput("unused_color", "color3").setConnectedNode(image)
@@ -126,9 +135,25 @@ def test_nodegraph_interface_and_texture_roundtrip(
     assert graph.validate_mtlx_doc(doc)[0]
     for path in (source_path, saved_path):
         graph.load_graph_from_mx_file(str(path))
+        group_node = graph.get_node_by_name("Textures")
+        subgraph = graph.expand_group_node(group_node)
+        image_node = subgraph.get_node_by_name("Texture")
+        assert [port.name() for port in image_node.get_input("file").connected_ports()] == ["texture_file"]
+        assert {port.name() for port in image_node.get_output("out").connected_ports()} == {"color", "unused_color"}
+        graph.collapse_group_node(group_node)
         graph.save_graph_as_mx_file(str(saved_path))
         saved = read_document(saved_path)
         group = saved.getNodeGraph("Textures")
+        assert saved.getColorSpace() == "lin_rec709"
+        assert group.getColorSpace() == "acescg"
+        assert group.getInput("texture_file").getColorSpace() == "srgb_texture"
+        assert not group.getNode("Texture").hasColorSpace()
+        assert not group.getNode("Texture").getInput("file").hasColorSpace()
+        assert group.getNode("Texture").getInput("file").getActiveColorSpace() == "acescg"
+        assert group.getAttribute("doc") == "Texture nodegraph"
+        assert group.getInput("texture_file").getAttribute("doc") == "Texture filename interface"
+        assert group.getNode("Texture").getAttribute("doc") == "Texture node"
+        assert group.getNode("Texture").getInput("file").getAttribute("doc") == "Texture filename input"
         assert group.getInput("texture_file").getValueString() == "textures/tile.png"
         assert group.getNode("Texture").getInput("file").getInterfaceName() == "texture_file"
         assert group.getOutput("color").getConnectedNode().getName() == "Texture"
@@ -174,11 +199,6 @@ def test_custom_node_definition_is_used_after_reload(quiltix_instance, tmp_path,
         assert graph.validate_mtlx_doc(saved)[0]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="Document, node, and input metadata and filename color spaces are not preserved",
-)
 @pytest.mark.parametrize(
     ("element", "attribute", "value"),
     [
@@ -186,6 +206,9 @@ def test_custom_node_definition_is_used_after_reload(quiltix_instance, tmp_path,
         ("node", "doc", "authored metadata"),
         ("input", "doc", "authored metadata"),
         ("input", "colorspace", "lin_rec709"),
+        ("document", "colorspace", ""),
+        ("node", "colorspace", "custom_working_space"),
+        ("input", "colorspace", ""),
     ],
 )
 def test_materialx_metadata_is_preserved(
@@ -213,7 +236,113 @@ def test_materialx_metadata_is_preserved(
         "node": saved.getNode("Texture"),
         "input": saved.getNode("Texture").getInput("file"),
     }
+    assert targets[element].hasAttribute(attribute)
     assert targets[element].getAttribute(attribute) == value
+
+
+@pytest.mark.parametrize("ng_abstraction", [False, True])
+def test_documentation_survives_edits_and_repeated_roundtrips(qtbot, quiltix_instance, tmp_path, ng_abstraction):
+    graph = quiltix_instance.qx_node_graph
+    quiltix_instance.act_ng_abstraction.setChecked(ng_abstraction)
+    doc = make_material()
+    doc.setAttribute("doc", "Material description")
+    doc.setColorSpace("lin_rec709")
+    doc.getNode("Texture").setAttribute("doc", "Texture description")
+    doc.getNode("Texture").setColorSpace("srgb_texture")
+    doc.getNode("Texture").getInput("file").setAttribute("doc", "")
+    doc.getNode("Texture").getInput("file").setColorSpace("lin_rec709")
+    doc.getNode("Shader").getInput("base_color").setAttribute("doc", "Connected color input")
+    graph.load_graph_from_mx_doc(doc)
+
+    texture = graph.get_node_by_name("Texture")
+    texture.set_name("RenamedTexture")
+    texture.change_type(texture.get_property("type"))
+    duplicate_name = next(iter(graph.duplicate_nodes([texture]))).name()
+    properties = NodePropEditorWidget(node=texture)
+    qtbot.addWidget(properties)
+    assert properties.get_widget("_mx_doc") is None
+    assert properties.get_widget("_mx_input_docs") is None
+    assert properties.get_widget("_mx_colorspace") is None
+    assert properties.get_widget("_mx_input_colorspaces") is None
+    saved_path = tmp_path / "descriptions.mtlx"
+
+    for _ in range(2):
+        graph.save_graph_as_mx_file(str(saved_path))
+        saved = read_document(saved_path)
+        assert saved.getAttribute("doc") == "Material description"
+        assert saved.getColorSpace() == "lin_rec709"
+        parent = saved.getNodeGraph("NG_main") or saved
+        for name in ("RenamedTexture", duplicate_name):
+            saved_texture = parent.getNode(name)
+            assert saved_texture.getAttribute("doc") == "Texture description"
+            assert saved_texture.getColorSpace() == "srgb_texture"
+            assert saved_texture.getInput("file").getColorSpace() == "lin_rec709"
+            assert saved_texture.getInput("file").hasAttribute("doc")
+            assert saved_texture.getInput("file").getAttribute("doc") == ""
+        assert saved.getNode("Shader").getInput("base_color").getAttribute("doc") == "Connected color input"
+        graph.load_graph_from_mx_file(str(saved_path))
+
+    graph.load_graph_from_mx_doc(make_material())
+    saved = graph.get_current_mx_graph_doc()
+    assert not saved.hasAttribute("doc")
+    assert not saved.hasColorSpace()
+    parent = saved.getNodeGraph("NG_main") or saved
+    assert not parent.getNode("Texture").hasAttribute("doc")
+    assert not parent.getNode("Texture").hasColorSpace()
+    assert not parent.getNode("Texture").getInput("file").hasAttribute("doc")
+    assert parent.getNode("Texture").getInput("file").getColorSpace() == "srgb_texture"
+
+
+@pytest.mark.parametrize("ng_abstraction", [False, True])
+def test_colorspace_overrides_and_untagged_inputs_survive_roundtrip(quiltix_instance, tmp_path, ng_abstraction):
+    graph = quiltix_instance.qx_node_graph
+    quiltix_instance.act_ng_abstraction.setChecked(ng_abstraction)
+    doc = make_material()
+    doc.setColorSpace("lin_rec709")
+    doc.getNode("Texture").getInput("file").removeAttribute("colorspace")
+    node_override = doc.addNode("image", "NodeOverride", "color3")
+    node_override.setColorSpace("srgb_texture")
+    node_override.addInput("file", "filename").setValueString("textures/color.png")
+    input_override = doc.addNode("image", "InputOverride", "color3")
+    input_override.setColorSpace("srgb_texture")
+    input_override.addInput("file", "filename").setValueString("textures/data.png")
+    input_override.getInput("file").setColorSpace("none")
+    color = doc.getNode("Shader").addInput("emission_color", "color3")
+    color.setValue(mx.Color3(0.25, 0.5, 0.75))
+    color.setColorSpace("srgb_texture")
+    graph.load_graph_from_mx_doc(doc)
+    saved_path = tmp_path / "colorspaces.mtlx"
+
+    for _ in range(2):
+        graph.save_graph_as_mx_file(str(saved_path))
+        saved = read_document(saved_path)
+        assert saved.getColorSpace() == "lin_rec709"
+        parent = saved.getNodeGraph("NG_main") or saved
+        inherited = parent.getNode("Texture").getInput("file")
+        assert not inherited.hasColorSpace()
+        assert inherited.getActiveColorSpace() == "lin_rec709"
+        node = parent.getNode("NodeOverride")
+        assert node.getColorSpace() == "srgb_texture"
+        assert not node.getInput("file").hasColorSpace()
+        assert node.getInput("file").getActiveColorSpace() == "srgb_texture"
+        override = parent.getNode("InputOverride").getInput("file")
+        assert override.getColorSpace() == "none"
+        assert override.getActiveColorSpace() == "none"
+        color = saved.getNode("Shader").getInput("emission_color")
+        assert color.getColorSpace() == "srgb_texture"
+        assert tuple(color.getValue()) == (0.25, 0.5, 0.75)
+        graph.load_graph_from_mx_file(str(saved_path))
+
+    untagged = make_material()
+    untagged.getNode("Texture").getInput("file").removeAttribute("colorspace")
+    graph.load_graph_from_mx_doc(untagged)
+    saved = graph.get_current_mx_graph_doc()
+    assert not saved.hasColorSpace()
+    parent = saved.getNodeGraph("NG_main") or saved
+    texture = parent.getNode("Texture")
+    assert not texture.hasColorSpace()
+    assert not texture.getInput("file").hasColorSpace()
+    assert texture.getInput("file").getActiveColorSpace() == ""
 
 
 @pytest.mark.parametrize("ng_abstraction", [False, True])

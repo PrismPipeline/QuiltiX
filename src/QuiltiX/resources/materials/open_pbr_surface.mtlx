@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <materialx version="1.39">
-  <surfacematerial name="USD_Default" type="material" xpos="5.468713626900236" ypos="2.6530725589401984">
+  <surfacematerial name="USD_Default" type="material" xpos="5.468713626900236" ypos="2.632558845175022">
     <input name="surfaceshader" type="surfaceshader" nodename="Open_pbr_surface" />
     <output name="out" type="material" />
   </surfacematerial>

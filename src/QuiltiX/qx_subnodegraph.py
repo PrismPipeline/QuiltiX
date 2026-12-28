@@ -232,7 +232,7 @@ class QxSubNodeGraph(QxNodeGraph):
                     'output_ports': n_data['output_ports']
                 })
 
-        # build the connections.
+        # Restore connections without emitting interactive connection signals.
         for connection in data.get('connections', []):
             nid, pname = connection.get('in', ('', ''))
             in_node = nodes.get(nid)
@@ -247,7 +247,7 @@ class QxSubNodeGraph(QxNodeGraph):
             out_port = out_node.outputs().get(pname) if out_node else None
 
             if in_port and out_port:
-                self._undo_stack.push(PortConnectedCmd(in_port, out_port))
+                self._undo_stack.push(PortConnectedCmd(in_port, out_port, emit_signal=False))
 
         node_objs = list(nodes.values())
         if relative_pos:
