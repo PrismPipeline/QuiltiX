@@ -70,9 +70,12 @@ class QxNodeGraph(NodeGraphQt.NodeGraph):
 
     @contextmanager
     def block_save(self):
+        was_blocked = self._block_save
         self._block_save = True
-        yield
-        self._block_save = False
+        try:
+            yield
+        finally:
+            self._block_save = was_blocked
 
     # custom start - added function
     def get_root_graph(self, node_graph=None):
@@ -196,7 +199,7 @@ class QxNodeGraph(NodeGraphQt.NodeGraph):
             for cur_qx_node, cur_mx_node in qx_node_to_mx_node.items():
                 cur_qx_node.graph.connect_qx_inputs_from_mx_node(cur_qx_node, cur_mx_node)
 
-            self.connect_qx_ng_ports_from_mx_ng(ng_node, ng, node.current_mx_def)
+            self.connect_qx_ng_ports_from_mx_ng(ng_node, ng)
             # graphs = [self.get_root_graph()]
             # graphs += list(self.sub_graphs.values())
             # for graph in graphs:
@@ -512,7 +515,7 @@ class QxNodeGraph(NodeGraphQt.NodeGraph):
                             port_data["name"], port_type
                         )
                         mx_sub_node = qx_node_ids_to_mx_nodes[connected_data[0]]
-                        if mx_node.getType() == "multioutput":
+                        if mx_sub_node.getType() == "multioutput":
                             con_output = mx_sub_node.getActiveOutput(connected_data[1])
                             output.setConnectedOutput(con_output)
                         else:
@@ -817,6 +820,7 @@ class QxNodeGraph(NodeGraphQt.NodeGraph):
 
             had_pos = False
             qx_node_to_mx_node = {}
+            qx_nodegraphs = []
 
             mx_nodes = doc.getNodes()
             mx_graphs = doc.getNodeGraphs()
@@ -833,6 +837,7 @@ class QxNodeGraph(NodeGraphQt.NodeGraph):
 
             for mx_graph in mx_graphs:
                 ng_node = self.create_nodegraph_from_mx_nodegraph(mx_graph)
+                qx_nodegraphs.append((ng_node, mx_graph))
                 for cur_mx_node in mx_graph.getNodes():
                     if cur_mx_node.hasAttribute("xpos") and cur_mx_node.hasAttribute("ypos"):
                         had_pos = True
@@ -843,6 +848,9 @@ class QxNodeGraph(NodeGraphQt.NodeGraph):
 
             for cur_qx_node, cur_mx_node in qx_node_to_mx_node.items():
                 cur_qx_node.graph.connect_qx_inputs_from_mx_node(cur_qx_node, cur_mx_node)
+
+            for ng_node, mx_graph in qx_nodegraphs:
+                self.connect_qx_ng_ports_from_mx_ng(ng_node, mx_graph)
 
             graphs = [self.get_root_graph()]
             graphs += list(self.sub_graphs.values())
@@ -887,7 +895,7 @@ class QxNodeGraph(NodeGraphQt.NodeGraph):
                     qx_input_port = port_node.get_input(mx_connected_port.getName())
                     mx_input_node_name = mx_connected_node.getName()
                     qx_input_node = qx_input_node.get_sub_graph().get_node_by_name(mx_input_node_name)
-                    mx_output_name = "out"
+                    mx_output_name = mx_connected_port.getOutputString() or "out"
                     qx_output_port = qx_input_node.get_output(mx_output_name)
                 else:
                     mx_input_name = mx_input.getName()
@@ -911,7 +919,7 @@ class QxNodeGraph(NodeGraphQt.NodeGraph):
                 qx_input_port = qx_node.get_input(mx_input.getName())
                 out_port.connect_to(qx_input_port)
 
-    def connect_qx_ng_ports_from_mx_ng(self, ng_node, mx_ng, mx_def):
+    def connect_qx_ng_ports_from_mx_ng(self, ng_node, mx_ng):
         out_port_node = ng_node.get_sub_graph().get_output_port_nodes()[0]
         for in_port in out_port_node.input_ports():
             mx_ng_output = mx_ng.getActiveOutput(in_port.name())
@@ -919,9 +927,12 @@ class QxNodeGraph(NodeGraphQt.NodeGraph):
                 continue
 
             mx_connected_node = mx_ng_output.getConnectedNode()
+            if not mx_connected_node:
+                continue
+
             mx_input_node_name = mx_connected_node.getName()
             qx_input_node = ng_node.get_sub_graph().get_node_by_name(mx_input_node_name)
-            qx_output_port = qx_input_node.get_output("out")
+            qx_output_port = qx_input_node.get_output(mx_ng_output.getOutputString() or "out")
             in_port.connect_to(qx_output_port)
 
         in_port_node = ng_node.get_sub_graph().get_input_port_nodes()[0]

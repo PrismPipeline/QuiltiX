@@ -7,17 +7,17 @@ from tests import helpers
 def create_standard_surface():
     with helpers.quiltix_instance() as editor:
         with editor.qx_node_graph.block_save():
-            surf_node = editor.qx_node_graph.create_node("Pbr.standard_surface")
-            mat_node = editor.qx_node_graph.create_node("Material.surfacematerial")
-            tex_node = editor.qx_node_graph.create_node("Texture2d.image")
+            surf_node = editor.qx_node_graph.create_node("Pbr.Standard_surface")
+            mat_node = editor.qx_node_graph.create_node("Material.Surfacematerial")
+            tex_node = editor.qx_node_graph.create_node("Texture2d.Image")
             tex_node.change_type("color3")
             path = os.path.join(
                 constants.ROOT,
                 "resources",
                 "materials",
-                "Wooden_Flooring_004_1k_8b",
+                "Copper_Old_1k_8b",
                 "textures",
-                "baseColor.png",
+                "Copper_Old_baseColor.png",
             )
             tex_node.set_property("file", path)
             mat_node.set_input(0, surf_node.get_output(0))

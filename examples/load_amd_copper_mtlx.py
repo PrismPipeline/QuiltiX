@@ -10,8 +10,8 @@ def load_amd_copper_mtlx():
             constants.ROOT,
             "resources",
             "materials",
-            "Mahogany_Chevron_Flooring_1k_8b",
-            "Mahogany_Chevron_Flooring.mtlx",
+            "Copper_Old_1k_8b",
+            "Copper_Old.mtlx",
         )
         # TODO: why do we not have to assign the material here?
         editor.qx_node_graph.load_graph_from_mx_file(mx_file)

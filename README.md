@@ -25,6 +25,7 @@ QuiltiX is a graphical node editor to edit, and author [MaterialX](https://mater
   - [From Source](#from-source)
 - [Running QuiltiX](#running-quiltix)
   - [Running QuiltiX using hython](#running-quiltix-using-hython)
+- [Testing](#testing)
 - [QuiltiX Plugins](#quiltix-plugins)
   - [Creating a QuiltiX plugin](#creating-a-quiltix-plugin)
   - [QuiltiX Plugin hooks](#quiltix-plugin-hooks)
@@ -121,6 +122,22 @@ set PYTHONPATH=%PYTHONPATH%;%VIRTUAL_ENV%/Lib/site-packages;./src
 ```
 > Note that currently both the Storm as well as HoudiniGL render delegates do not seem to work in QuiltiX when being launched from hython.
 </details>
+
+## Testing
+
+Install the test and sample-plugin dependencies with `python -m pip install -e ".[all]"`.
+Install OpenUSD separately for the same Python interpreter, including `pxr.Usdviewq`, and
+configure its Python and shared-library paths as for running QuiltiX. Then run:
+
+```shell
+python -m pytest
+```
+
+The suite includes full-window and Hydra viewport image tests. They require a working
+display and OpenGL-capable renderer; the Qt offscreen platform may not support them.
+Captured images are written to pytest's temporary directories.
+Expected-failure tests document that some MaterialX metadata and filename color spaces
+are not currently preserved when loading and saving a graph.
 
 ## QuiltiX Plugins
 

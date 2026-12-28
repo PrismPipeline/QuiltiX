@@ -26,7 +26,11 @@ def quiltix_instance(load_shaderball=True, load_default_graph=False):
         load_shaderball=load_shaderball,
         load_default_graph=load_default_graph
     )
-    yield editor
+    try:
+        yield editor
+    finally:
+        if os.getenv("PYTEST_CURRENT_TEST"):
+            editor.close()
 
     # The QApplication provided py pytest-qt does not need to be exited
     if not os.getenv("PYTEST_CURRENT_TEST", None):

@@ -1,6 +1,8 @@
-import pytest
-import helpers
 from pathlib import Path
+
+import helpers
+import pytest
+
 from QuiltiX.constants import ROOT
 
 
@@ -20,8 +22,15 @@ def quiltix_instance(qtbot):
 
 @pytest.fixture
 def materialxjson_plugin():
-    import os
+    from QuiltiX.quiltix import plugin_manager
 
-    os.environ["QUILTIX_PLUGIN_PATHS"] = (
-        str((Path(ROOT).parent.parent / "sample_plugins/materialxjson")) + os.pathsep + os.environ.get("QUILTIX_PLUGIN_PATHS", "")
-    )
+    plugin_name = "MaterialX JSON Serializer"
+    already_loaded = plugin_manager.has_plugin(plugin_name)
+    if not already_loaded:
+        plugin_path = Path(ROOT).parent.parent / "sample_plugins" / "materialxjson"
+        plugin_manager.load_plugins_from_dir(plugin_path)
+    try:
+        yield
+    finally:
+        if not already_loaded and plugin_manager.has_plugin(plugin_name):
+            plugin_manager.unregister(name=plugin_name)

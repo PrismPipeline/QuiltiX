@@ -451,7 +451,7 @@ class QxNode(QxNodeBase):
             mx_input_type = mx_input.getType()
 
             # TODO: split into function
-            if mx_input_value:
+            if mx_input_value is not None:
                 if mx_input_type in ["color3", "color4"]:
                     mx_input_value = tuple(mx_input_value)
                 elif mx_input_type in ["vector2", "vector3", "vector4"]:
