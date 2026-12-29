@@ -51,6 +51,7 @@ from QuiltiX.constants import ROOT
 from QuiltiX.qx_examples import LoadExampleDialog
 from QuiltiX.qx_node_property import PropertiesBinWidget
 from QuiltiX.qx_nodegraph import QxNodeGraph
+from QuiltiX.qx_polyhaven_widget import PolyHavenWidget
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +65,7 @@ class QuiltiXWindow(QMainWindow):
         self.hdri_selection_path = ""
         self._example_downloads = []
         self.viewer_enabled = True
+        self._initial_dock_selection = True
 
         plugin_manager.hook.before_ui_init(editor=self)
 
@@ -125,6 +127,7 @@ class QuiltiXWindow(QMainWindow):
         self.setCorner(QtCore.Qt.TopRightCorner, QtCore.Qt.RightDockWidgetArea)
         self.setCorner(QtCore.Qt.TopLeftCorner, QtCore.Qt.LeftDockWidgetArea)
         self.setDockOptions(QMainWindow.AllowNestedDocks | QMainWindow.AllowTabbedDocks)
+        self.setTabPosition(QtCore.Qt.AllDockWidgetAreas, QtWidgets.QTabWidget.TabPosition.North)
 
         # region Qx Node Graph
         self.qx_node_graph = QxNodeGraph()
@@ -209,6 +212,16 @@ class QuiltiXWindow(QMainWindow):
         self.properties_dock_widget.setAllowedAreas(QtCore.Qt.AllDockWidgetAreas)
         self.addDockWidget(QtCore.Qt.RightDockWidgetArea, self.properties_dock_widget)
         # endregion Properties
+
+        self.polyhaven_widget = PolyHavenWidget()
+        self.polyhaven_dock_widget = QDockWidget("Poly Haven", self)
+        self.polyhaven_dock_widget.setWidget(self.polyhaven_widget)
+        self.polyhaven_dock_widget.setAllowedAreas(QtCore.Qt.AllDockWidgetAreas)
+        self.addDockWidget(QtCore.Qt.RightDockWidgetArea, self.polyhaven_dock_widget)
+        self.tabifyDockWidget(self.properties_dock_widget, self.polyhaven_dock_widget)
+        self.polyhaven_dock_widget.visibilityChanged.connect(self.polyhaven_widget.set_active)
+        self.polyhaven_widget.material_ready.connect(self.open_polyhaven_material)
+        self.properties_dock_widget.raise_()
 
         # region Events
         self.qx_node_graph.node_graph_changed.connect(self.on_node_graph_changed)
@@ -448,6 +461,8 @@ class QuiltiXWindow(QMainWindow):
         self.act_scenegraph.toggled.connect(self.on_scenegraph_toggled)
         self.view_menu.addAction(self.act_scenegraph)
 
+        self.view_menu.addAction(self.polyhaven_dock_widget.toggleViewAction())
+
         self.act_viewport = QAction("Viewport", self)
         self.act_viewport.setCheckable(True)
         self.act_viewport.toggled.connect(self.on_viewport_toggled)
@@ -555,6 +570,57 @@ class QuiltiXWindow(QMainWindow):
             QMessageBox.critical(self, "Load Example", f"Could not open the downloaded example:\n{error}")
             return
         self.mx_selection_path = path
+
+    def open_polyhaven_material(self, path, action):
+        if action == "add":
+            try:
+                self.qx_node_graph.add_polyhaven_material(path)
+            except Exception as error:
+                logger.exception("Could not add Poly Haven material %s", path)
+                QMessageBox.critical(self, "Poly Haven", f"Could not add the material:\n{error}")
+            return
+        if self.qx_node_graph.all_nodes():
+            answer = QMessageBox.question(
+                self, "Open Poly Haven material",
+                "Opening this material replaces the current graph. Continue?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        try:
+            doc = mx.createDocument()
+            mx.readFromXmlFile(doc, path)
+            valid, message = self.qx_node_graph.validate_mtlx_doc(doc)
+            if not valid:
+                raise ValueError(f"Invalid MaterialX material:\n{message}")
+            graph = self.qx_node_graph
+            previous = graph.get_current_mx_graph_doc()
+            previous_path = self.current_filepath
+        except Exception as error:
+            logger.exception("Could not open Poly Haven material %s", path)
+            QMessageBox.critical(self, "Poly Haven", f"Could not open the material:\n{error}")
+            return
+
+        try:
+            graph.load_graph_from_mx_doc(doc)
+            graph.mx_file_loaded.emit("")
+        except Exception as error:
+            logger.exception("Could not open Poly Haven material %s", path)
+            try:
+                graph.load_graph_from_mx_doc(previous)
+                graph.mx_file_loaded.emit("" if previous_path == "untitled" else previous_path)
+            except Exception:
+                logger.exception("Could not restore the previous graph")
+                QMessageBox.critical(
+                    self, "Poly Haven",
+                    f"Could not open the material or restore the previous graph:\n{error}",
+                )
+                return
+            QMessageBox.critical(
+                self, "Poly Haven",
+                f"Could not open the material. The previous graph was restored, but its undo history was cleared:\n{error}",
+            )
 
     def load_mx_data_triggered(self):
         dlg = QDialog()
@@ -822,7 +888,14 @@ class QuiltiXWindow(QMainWindow):
             logger.debug("Reload stylesheet")
             self.loadStylesheet()
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self._initial_dock_selection:
+            self._initial_dock_selection = False
+            self.properties_dock_widget.raise_()
+
     def closeEvent(self, event):
+        self.polyhaven_widget.shutdown()
         if self.viewer_enabled:
             self.stage_view_widget.closeEvent(event)
 

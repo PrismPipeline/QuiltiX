@@ -877,6 +877,86 @@ class QxNodeGraph(NodeGraphQt.NodeGraph):
                 if not graph.is_root:
                     graph.parent_graph.collapse_group_node(graph.node)
 
+    def add_polyhaven_material(self, path):
+        doc = mx.createDocument()
+        mx.readFromXmlFile(doc, path)
+        valid, message = self.validate_mtlx_doc(doc)
+        if not valid:
+            raise ValueError(f"Invalid Poly Haven material:\n{message}")
+
+        children = [*doc.getNodes(), *doc.getNodeGraphs()]
+        existing_names = {node.name() for node in self.all_nodes()}
+        used_names = existing_names | {element.getName() for element in children}
+        renamed = {}
+        for element in children:
+            old_name = element.getName()
+            name = old_name
+            number = 2
+            while name in existing_names or (name != old_name and name in used_names):
+                name = f"{old_name}_{number}"
+                number += 1
+            used_names.add(name)
+            renamed[old_name] = name
+
+        for element in doc.traverseTree():
+            if element.hasAttribute("nodegraph"):
+                name = element.getAttribute("nodegraph")
+                if name in renamed:
+                    element.setAttribute("nodegraph", renamed[name])
+            parent = element.getParent()
+            if parent and parent.getParent() == doc and element.hasAttribute("nodename"):
+                name = element.getAttribute("nodename")
+                if name in renamed:
+                    element.setAttribute("nodename", renamed[name])
+        for element in children:
+            if doc.hasAttribute("colorspace") and not element.hasAttribute("colorspace"):
+                element.setAttribute("colorspace", doc.getAttribute("colorspace"))
+            element.setName(renamed[element.getName()])
+
+        mx_nodes = doc.getNodes()
+        mx_graphs = doc.getNodeGraphs()
+        doc.importLibrary(self.mx_library_doc)
+        old_nodes = self.all_nodes()
+        offset = max((node.pos()[0] for node in old_nodes), default=-450) + 450
+        undo_index = self.undo_stack().index()
+        self.begin_undo("Add Poly Haven material")
+        try:
+            with self.block_save():
+                created = []
+                pairs = []
+                groups = []
+                for node in mx_nodes:
+                    qx_node = self.create_node_from_mx_node(node, pos=[offset, 0])
+                    created.append(qx_node)
+                    pairs.append((qx_node, node))
+                for graph in mx_graphs:
+                    group = self.create_nodegraph_from_mx_nodegraph(graph, pos=[offset, 0])
+                    created.append(group)
+                    groups.append((group, graph))
+                    for node in graph.getNodes():
+                        qx_node = self.create_node_from_mx_node(node, graph=group.get_sub_graph())
+                        pairs.append((qx_node, node))
+                for qx_node, node in pairs:
+                    qx_node.graph.connect_qx_inputs_from_mx_node(qx_node, node)
+                for group, graph in groups:
+                    self.connect_qx_ng_ports_from_mx_ng(group, graph)
+                    group.get_sub_graph().auto_layout_nodes()
+                    self.collapse_group_node(group)
+                if created:
+                    self.auto_layout_nodes(nodes=created)
+        except Exception:
+            self.end_undo()
+            if self.undo_stack().index() > undo_index:
+                self.undo_stack().undo()
+                # Discard the failed import's redo command without changing earlier undo history.
+                discard = QtGui.QUndoCommand()
+                discard.setObsolete(True)
+                self.undo_stack().push(discard)
+            raise
+        else:
+            self.end_undo()
+        self.update_mx_xml_data_from_graph()
+
     def load_image_file(self, filepath, xoffset=0, yoffset=0):
         local_pos = self.viewer().mapFromGlobal(QtGui.QCursor.pos())
         pos = self.viewer().mapToScene(local_pos)
